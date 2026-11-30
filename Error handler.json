@@ -1,0 +1,77 @@
+{
+  "name": "Error handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "e586d083-63b9-43c6-bb52-654af3969580",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b7ad1e44-d007-4552-8faa-1137fe38a4c8",
+              "name": "workflow",
+              "value": "={{ $json.workflow.name }}",
+              "type": "string"
+            },
+            {
+              "id": "e7f6173b-8af1-4729-a49a-80b7e6c65550",
+              "name": "fehler",
+              "value": "={{ $json.execution.error.message }}",
+              "type": "string"
+            },
+            {
+              "id": "f83722f5-5ba6-4a47-81de-fb01871c3adb",
+              "name": "link",
+              "value": "={{ $json.execution.url }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        0
+      ],
+      "id": "40b5ebe4-5a65-4104-bcf3-c19595625ae8",
+      "name": "Edit Fields"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "d184581b-46cb-4455-a3f3-04968197ff7b",
+  "meta": {
+    "instanceId": "256e611c9f43372b55d0e290259e20f1d765d32618bd9be8171d26eecb8e66da"
+  },
+  "nodeGroups": [],
+  "id": "M5srV0rJmJkOECCv",
+  "tags": []
+}

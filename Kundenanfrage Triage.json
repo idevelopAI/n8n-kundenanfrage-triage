@@ -1,0 +1,221 @@
+{
+  "name": "Kundenanfrage Triage",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "kundenanfrage",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "f94e2601-6ae4-4f5d-8a81-eedbd27afa19",
+      "name": "Webhook",
+      "webhookId": "88fcd0da-34cb-463c-ad81-507d0f7c0323"
+    },
+    {
+      "parameters": {
+        "text": "=Betreff: {{ $json.body.subject }}\nText: {{ $json.body.text }}",
+        "attributes": {
+          "attributes": [
+            {
+              "name": "kategorie",
+              "description": "Eine von: Registrierung, Mengenmeldung, Rechnung, Sonstiges",
+              "required": true
+            },
+            {
+              "name": "firma",
+              "description": "Name der Firma des Absenders",
+              "required": true
+            },
+            {
+              "name": "land",
+              "description": "Land, um das es geht"
+            },
+            {
+              "name": "frist",
+              "description": "Frist, falls genannt, sonst leer"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "1f96ad5b-8e9f-4f74-bcd8-794ae0d48b27",
+      "name": "Information Extractor"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        208
+      ],
+      "id": "c601915e-2487-47c7-bc88-db3dc16fddae",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "vaiLQ4QuLxkxaL8o",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "7abdd47d-5944-478b-b1b3-97ee3eea6cf8",
+              "leftValue": "={{ $json.output.kategorie }}",
+              "rightValue": "Sonstiges",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "id": "24fbfa26-420a-40d1-b971-f045d3503a44",
+              "leftValue": "={{ $json.output.firma }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        592,
+        0
+      ],
+      "id": "00797c37-fdef-467a-995d-17b011204eb1",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"status\": \"ok\", \"daten\": {{ JSON.stringify($json.output) }}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        816,
+        -96
+      ],
+      "id": "cc17ffc4-56fb-4400-8854-c34e59a029a2",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"status\": \"needs_review\", \"daten\": {{ JSON.stringify($json.output) }}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        816,
+        96
+      ],
+      "id": "22a832b2-16a0-4307-be44-c083ec2ff841",
+      "name": "Respond to Webhook1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Information Extractor": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "M5srV0rJmJkOECCv",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "4903f323-895d-4a62-8eeb-454e66fd3643",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "256e611c9f43372b55d0e290259e20f1d765d32618bd9be8171d26eecb8e66da"
+  },
+  "nodeGroups": [],
+  "id": "8rDhYfYXZCB7CQ3j",
+  "tags": []
+}
