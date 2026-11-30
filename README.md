@@ -1,146 +1,62 @@
-# Technical Session — Expense Review API
-
-**Timebox:** approximately 55 minutes of implementation + 5 minutes of walkthrough.
-
-## Business problem
-
-An operations team receives expense claims from employees in EUR, USD and GBP. They need an API that converts every claim into EUR and determines whether it can be approved automatically or needs a human review. Exchange rates come from an external service.
-
-Build a small **Python backend service** that meets the requirements below. Choose your own project structure, implementation approach, and tests. You may use Codex, Claude Code, or another AI coding assistant.
-
-## Functional requirements
-
-### 1. Create an expense — `POST /expenses`
-
-Accept a JSON request with exactly these fields:
-
-```json
-{
-  "employee_email": "alex@example.com",
-  "category": "travel",
-  "amount": "250.00",
-  "currency": "USD",
-  "description": "Train and hotel"
-}
+# Kundenanfrage Triage (n8n + Gemini)
+ 
+Ein n8n-Workflow, der eingehende Kundenanfragen mit einem LLM klassifiziert, strukturierte Daten extrahiert und unklare Fälle zur manuellen Prüfung markiert. Self-hosted mit n8n 2.x via Docker.
+ 
+## Ablauf
+ 
 ```
-
-Validation rules:
-- `employee_email`: valid email address.
-- `category`: one of `travel`, `meals`, `software`.
-- `amount`: a **positive decimal amount**, sent as a string, with at most two decimal places (for example, `"12"`, `"12.5"`, `"12.50"`). Zero and negative values are invalid.
-- `currency`: one of `EUR`, `USD`, `GBP` (uppercase).
-- `description`: non-empty string, at most 500 characters; trim leading/trailing whitespace.
-- Unexpected additional fields are invalid.
-
-Get an EUR exchange rate from the provided rate service (including for EUR itself). Compute `amount_eur = amount * eur_rate`, rounded to two decimal places using **ROUND_HALF_UP**.
-
-Approval thresholds are defined in EUR:
-
-| Category | Automatically approved if amount_eur is... |
+Webhook (POST) → Information Extractor (Google Gemini) → If → Respond to Webhook
+                                                          ├─ true  → status: ok
+                                                          └─ false → status: needs_review
+```
+ 
+- **Extraktion:** `kategorie` (Registrierung, Mengenmeldung, Rechnung, Sonstiges), `firma`, `land`, `frist`
+- **Routing:** eindeutige Anfragen → `ok`; Kategorie „Sonstiges“ oder keine Firma erkannt → `needs_review` (Human-in-the-Loop)
+- **Fehlerbehandlung:** separater Workflow mit Error Trigger. Er liefert Workflow-Name, Fehlermeldung und einen Link zur fehlgeschlagenen Execution.
+## Dateien
+ 
+| Datei | Inhalt |
 |---|---|
-| `travel` | <= 300.00 EUR |
-| `meals` | <= 75.00 EUR |
-| `software` | <= 200.00 EUR |
-
-If the amount exceeds its category threshold, the decision is `needs_review`; otherwise it is `approved`.
-
-Persist the submitted expense and computed result in a local database. On success, return **HTTP 201**, the saved record, and a `Location: /expenses/{id}` header.
-
-Example of a successful response (illustrative ID/timestamp):
-
-```json
-{
-  "id": 1,
-  "employee_email": "alex@example.com",
-  "category": "travel",
-  "amount": "250.00",
-  "currency": "USD",
-  "description": "Train and hotel",
-  "amount_eur": "225.00",
-  "decision": "approved",
-  "created_at": "2026-10-14T12:00:00Z"
-}
-```
-
-### 2. Retrieve one expense — `GET /expenses/{id}`
-
-Return the saved expense, including its EUR amount and decision. Return **HTTP 404** for unknown IDs.
-
-### 3. List expenses — `GET /expenses`
-
-Return saved expenses as a JSON array. An optional `decision` query parameter can filter for `approved` or `needs_review`. Return a JSON array (possibly empty); invalid decision filters should return HTTP 422.
-
-### 4. External rate integration
-
-A ready-to-run local rate service is included in `rate_provider/main.py`. **Do not modify it**. It exposes:
-
-`GET http://127.0.0.1:8001/rates/{currency}`
-
-Send an HTTP header: `Authorization: Bearer interview-demo-key`
-
-Possible successful response:
-
-```json
-{"currency": "USD", "eur_rate": "0.90"}
-```
-
-The service supports `EUR`, `USD` and `GBP` with deterministic example rates. The key and URL should be read from environment variables (`RATE_API_KEY` and `RATE_API_URL`), not hardcoded in your backend. The provided key is **dummy local test data**, not a real credential.
-
-Handle integration failures:
-- If the rate service is unavailable, times out, or returns a 5xx status: return **HTTP 503**.
-- If it responds with invalid or unusable rate data, or rejects your backend credentials: return **HTTP 502**.
-- **Do not save an expense** if the conversion failed.
-- Do not expose API keys or raw internal exception details to callers.
-
-### 5. Tests
-
-Add automated tests for the main business rules and important error cases. At minimum, cover:
-- Successful creation, persistence and retrieval.
-- Both sides of an approval threshold, including equality.
-- Invalid request data.
-- Listing and decision filtering.
-- External rate service failures, and confirming unsuccessful conversion does not create a database row.
-
-## Technical requirements
-
-- Python 3.11+; use the interpreter already installed on your machine.
-- Use FastAPI; other libraries are your choice. The starter includes common dependencies.
-- Store expenses in a local persistent database of your choice; restarting the backend must not erase records.
-- Everything runs locally. No GitHub push, cloud deployment or paid API calls.
-- Keep the solution understandable and proportionate to the timebox.
-
-## Supplied starter repository
-
-- `app/main.py`: minimal FastAPI app with `/health`. Build the expense API here or reorganize as you see fit.
-- `rate_provider/main.py`: **provided external rate service**, not part of the implementation assignment.
-- `pyproject.toml`: package dependencies.
-- `.env.example`: local rate-service configuration.
-- `tests/`: starting point for tests.
-
-## Setup and running
-
-From the repository root:
-
+| `Kundenanfrage Triage.json` | Haupt-Workflow |
+| `Error handler.json` | Error-Workflow |
+ 
+## Setup
+ 
 ```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -e '.[test]'
-cp .env.example .env
+docker volume create n8n_data
+docker run -it --rm --name n8n -p 5678:5678 -v n8n_data:/home/node/.n8n docker.n8n.io/n8nio/n8n
 ```
-
-Terminal A — rate provider:
-
+ 
+1. Beide JSON-Dateien importieren (neuer Workflow → **…** → **Import from File**).
+2. Gemini-Credential anlegen (API-Key aus Google AI Studio) und im Gemini-Node auswählen.
+3. **Error handler** publishen. Ab n8n 2.x müssen Error-Workflows published sein.
+4. In **Kundenanfrage Triage**: **…** → **Settings** → **Error Workflow** → „Error handler“, danach publishen.
+## Test
+ 
 ```bash
-.venv/bin/python -m uvicorn rate_provider.main:app --host 127.0.0.1 --port 8001
+# Eindeutige Anfrage → ok
+curl -X POST http://localhost:5678/webhook/kundenanfrage \
+  -H "Content-Type: application/json" \
+  -d '{"subject":"Rechnung 4711","text":"Guten Tag, die Rechnung für Frankreich stimmt nicht, bitte prüfen. Beispiel AG"}'
+# {"status":"ok","daten":{"kategorie":"Rechnung","firma":"Beispiel AG","land":"Frankreich","frist":""}}
+ 
+# Unklare Anfrage → needs_review
+curl -X POST http://localhost:5678/webhook/kundenanfrage \
+  -H "Content-Type: application/json" \
+  -d '{"subject":"Frage","text":"Hallo, wie sind eigentlich eure Öffnungszeiten? Gruß Max"}'
+# {"status":"needs_review", ...}
 ```
-
-Terminal B — your backend:
-
-```bash
-.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-Existing starter health check: `http://127.0.0.1:8000/health`. Provider documentation: `http://127.0.0.1:8001/docs`.
-
-## Final five-minute walkthrough
-
-Explain what you implemented, the main request/data flow, your most important architecture decisions, how you tested it, and what you would improve with more time. If something isn't finished, explain what works and what's left.
+ 
+Mit `/webhook-test/...` statt `/webhook/...` läuft der Aufruf einmalig im Editor, nachdem man dort auf **Execute** geklickt hat.
+ 
+## Hinweise
+ 
+- Getestet nur mit erfundenen Daten.
+- Credentials sind nicht im Export enthalten. n8n speichert nur eine Referenz auf die Credential.
+## Mögliche Erweiterungen
+ 
+- E-Mail-Trigger (IMAP/Outlook) statt Webhook
+- Benachrichtigung per Teams oder Mail im Error-Workflow
+- **Retry On Fail** am LLM-Node gegen kurze API-Ausfälle
+- Ergebnisse direkt in CRM oder DMS ablegen und `needs_review`-Fälle als Aufgabe anlegen
+ 
